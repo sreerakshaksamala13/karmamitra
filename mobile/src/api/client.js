@@ -10,7 +10,7 @@ export const tokenStore = {
   clear: () => AsyncStorage.removeItem(TOKEN_KEY),
 };
 
-const client = axios.create({ baseURL: API_URL, timeout: 15000 });
+const client = axios.create({ baseURL: API_URL, timeout: 60000 });
 
 client.interceptors.request.use(async (config) => {
   const token = await tokenStore.get();

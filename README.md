@@ -60,14 +60,17 @@ npm run install:all
 # 2. Start MongoDB in Docker
 npm run db:up
 
-# 3. Create the env file and optionally load demo data
+# 3. Create the local env file
 cp server/.env.example server/.env
-npm run seed
 ```
 
 `npm run seed` clears the database, including all accounts and business data,
-then creates demo data and prints its login. Skip it to start with an empty
-database and create your own account.
+then creates demo data and prints its login. Run it only against a local or
+throwaway database; never point it at production or an Atlas database with real
+data. The example env file points to local MongoDB. Verify `MONGO_URI` in
+`server/.env` before running it. To add demo data locally, run `npm run seed`
+from the repository root; skip it to start with an empty database and create
+your own account.
 
 ```
 phone: 9999999999   password: admin123
@@ -201,7 +204,8 @@ CLIENT_ORIGINS=http://localhost:5173
 ```
 
 - **Deploying?** Follow [DEPLOY.md](DEPLOY.md) — it provisions MongoDB Atlas
-  (M0) and both Render services from [`render.yaml`](render.yaml) for free.
+  (M0), deploys the API to Render from [`render.yaml`](render.yaml), and the
+  web app to Vercel.
   Set `MONGO_URI` to your Atlas URI, a strong `JWT_SECRET`, and add your web
   URL to `CLIENT_ORIGINS`.
 - **Mobile API URL** is auto-detected in development. Published builds read

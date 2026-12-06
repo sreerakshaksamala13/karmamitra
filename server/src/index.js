@@ -8,6 +8,10 @@ const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/karmamitra
 
 async function start() {
   if (!process.env.JWT_SECRET) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET must be set in production.');
+    }
+
     // eslint-disable-next-line no-console
     console.warn('[warn] JWT_SECRET is not set - using an insecure development default.');
     process.env.JWT_SECRET = 'insecure-dev-secret-change-me';

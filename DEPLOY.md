@@ -7,21 +7,23 @@ End-to-end guide for running the whole stack without paying anything.
 | Piece | Host | Free-tier behavior |
 |---|---|---|
 | API (Express) | Render **Web Service** `karmamitra-api` | sleeps after ~15 min idle |
-| Web (Vite React) | Vercel **Static Site** `your-app.vercel.app` | never sleeps |
+| Web (Vite React) | Vercel `your-app.vercel.app` | never sleeps |
 | Database | MongoDB **Atlas M0** | 512 MB storage |
 | Mobile | **Expo EAS Build** → Android APK | limited free builds/month |
 
-Both Render resources are declared in [`render.yaml`](render.yaml) at the repo
-root (a Render *Blueprint*), so the API deploys together in one flow.
+The Render API is declared in [`render.yaml`](render.yaml) at the repo root
+(a Render *Blueprint*). The Vite web app is deployed separately to Vercel.
 
 Expected URLs:
 
-- API: `https://karmamita.onrender.com` (your service name)
-- Web: `https://karmamita.vercel.app`
+- API: `https://karmamitra-api.onrender.com` (verify the assigned URL in the
+  Render dashboard; use the actual assigned URL if it differs)
+- Web: the Vercel domain assigned to your project, for example
+  `https://your-app.vercel.app`
 
-> If a service assigns a different subdomain (name already taken), update
-> `CLIENT_ORIGINS` on the API and `VITE_API_URL` on the static site, then
-> redeploy that service — see [Troubleshooting](#troubleshooting).
+Use the API URL with `/api` appended in the web build variable and both EAS
+profiles. `CLIENT_ORIGINS` is different: it must contain the Vercel web origin
+only (no `/api` and no trailing slash).
 
 ## 1. Push to GitHub
 
@@ -34,7 +36,8 @@ git push origin main
 ## 2. Create the MongoDB Atlas database (one-time)
 
 1. https://cloud.mongodb.com → **Build a Database** → **M0 (Free)** → pick a region.
-2. **Database Access** → **Add New Database User** → username/password → role `readWriteAnyDatabase`.
+2. **Database Access** → **Add New Database User** → username/password → grant
+   `readWrite` on the `karmamitra` database only.
 3. **Network Access** → **Add IP Address** → `0.0.0.0/0`
    (Render's outbound IPs aren't fixed on the free plan; open access is the
    standard free-tier trade-off — use a strong password.)
@@ -60,31 +63,47 @@ Keep this string — Render prompts for it next.
 > `render.yaml` now declares **only the API**. The web app is deployed to
 > Vercel in the next section.
 
-## 4. Verify
+## 4. Deploy the web app (Vercel)
+
+1. Import the GitHub repo in Vercel.
+2. Set **Root Directory** to `web` and leave framework detection on
+   **Vite**. The SPA fallback is configured in [`web/vercel.json`](web/vercel.json).
+3. In **Settings → Environment Variables**, set `VITE_API_URL` to the actual
+   API URL with `/api`, for example
+   `https://karmamitra-api.onrender.com/api`. Add it to the environments you
+   deploy (Production, and Preview if needed).
+4. Deploy and note the assigned Vercel domain.
+5. In Render, set the API's `CLIENT_ORIGINS` to that exact Vercel origin, such
+   as `https://your-app.vercel.app` (not the API URL and without a trailing
+   slash), then redeploy the API if needed.
+
+Vite embeds `VITE_API_URL` at build time. Any change to it requires a new
+Vercel deployment.
+
+## 5. Verify
 
 ```bash
-curl https://karmamita.onrender.com/api/health
+curl https://karmamitra-api.onrender.com/api/health
 # -> {"status":"ok","time":"..."}
 ```
 
-Open `https://karmamita.vercel.app`, register, log in, create a worker.
-In DevTools → Network you should see requests going to
-`https://karmamita.onrender.com/api/...`.
+Open your Vercel domain, register, log in, and create a worker. In DevTools →
+Network, requests should go to your Render API's `/api/...` endpoints.
 
-> **Cold starts:** the free API sleeps after ~15 min without traffic; the first
-> request after idle takes 30–60 s. Render's health check pings
-> `/api/health`, which periodically wakes it. Static sites never sleep.
+> **Cold starts:** the free API may sleep after inactivity; its first request
+> after idle can take 30–60 seconds. Static web hosting does not sleep.
 
-## 5. Seed demo data (optional)
+## 6. Seed demo data (optional; local or throwaway database only)
 
-```bash
-# create server/.env (gitignored) containing:
-#   MONGO_URI=mongodb+srv://.../karmamitra?retryWrites=true&w=majority
-#   JWT_SECRET=...
-npm --prefix server run seed
-```
+**Do not run the seed command against production or an Atlas database that
+contains real data.** The seed script deletes all users, sites, workers,
+attendance, and payments before inserting demo data. Only run it when
+`MONGO_URI` points to a local or disposable database, and verify that value
+before proceeding. To seed locally, start MongoDB with `npm run db:up`, set
+`MONGO_URI=mongodb://127.0.0.1:27017/karmamitra` in `server/.env`, then run
+`npm run seed` from the repository root.
 
-## 6. Mobile app (Expo EAS)
+## 7. Mobile app (Expo EAS)
 
 `mobile/eas.json` bakes `EXPO_PUBLIC_API_URL` into the `preview` and
 `production` build profiles (it's a build-time variable — the URL is inlined
@@ -106,37 +125,36 @@ Notes:
   (requires Android SDK/NDK installed).
 - The `production` profile builds an `.aab` for Google Play submission.
 
-## 7. How the pieces fit together
+## 8. How the pieces fit together
 
 ```
-Browser ──► karmamitra-web.onrender.com (static HTML/JS)
+Browser ──► your-app.vercel.app (Vite SPA)
                 │
                 └─ axios ──► karmamitra-api.onrender.com/api/... ──► Atlas
                                 ▲
 Phone app (EAS APK) ────────────┘   (EXPO_PUBLIC_API_URL)
 ```
 
-- The web bundle is built with
-  `VITE_API_URL=https://karmamitra-api.onrender.com/api` (set in `render.yaml`),
-  so it calls the API cross-origin.
-- The API allows that exact origin via `CLIENT_ORIGINS` (CORS).
-- `render.yaml` installs an SPA rewrite (`/* → /index.html`) so deep links like
-  `/login` survive a hard refresh.
+- In Vercel, set **Root Directory** to `web` and define
+  `VITE_API_URL=https://karmamitra-api.onrender.com/api` in project environment
+  variables. The value is applied during the Vite build.
+- The API's `CLIENT_ORIGINS` must contain the exact Vercel web origin, not the
+  API URL. The SPA rewrite for deep links such as `/login` is in
+  [`web/vercel.json`](web/vercel.json).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | Web app loads, every request fails with a CORS error | `CLIENT_ORIGINS` on the API must be exactly `https://<web-subdomain>` (no trailing slash). Update the env var → **Manual Deploy → Clear build cache & deploy**. |
-| Refreshing `/login` returns 404 | SPA rewrite missing — Dashboard → *karmamitra-web* → **Routes** should show `/* → /index.html` (declared in `render.yaml`). |
+| Refreshing `/login` returns 404 | Confirm Vercel Root Directory is `web` so it uses [`web/vercel.json`](web/vercel.json), which rewrites routes to `/index.html`. |
 | API health check fails / won't start | Dashboard → *karmamitra-api* → **Logs**. Usual causes: malformed `MONGO_URI` (must include the `/karmamitra` DB name) or Atlas **Network Access** not allowing `0.0.0.0/0`. |
-| Changing `VITE_API_URL` has no effect | It's **build-time** — trigger a redeploy of the static site after changing it. |
+| Changing `VITE_API_URL` has no effect | It's **build-time** — trigger a new Vercel deployment after changing the environment variable. |
 | Edited `render.yaml` but nothing changed | Blueprint files apply when the repo is connected. For day-to-day changes, edit env vars in the Render Dashboard directly. |
 | First load after idle is slow | Expected free-plan behavior (see cold starts above). |
 
 ## Costs
 
-Everything above runs on free tiers: Render free web service + static site,
-MongoDB Atlas M0, Expo EAS free plan. Free tiers change over time — check each
+Everything above can run on free tiers: Render free web service, Vercel,
+MongoDB Atlas M0, and Expo EAS free plan. Free tiers change over time — check each
 provider's pricing page if something in this doc goes stale.
-

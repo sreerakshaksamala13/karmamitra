@@ -1,8 +1,8 @@
-# Render Blueprint for Karmamitra — the whole free-tier stack in one file:
+# Render Blueprint for the Karmamitra API:
 #
-#   1. karmamitra-api   Node/Express API   (Web Service, free plan)
-#   2. karmamitra-web   Vite React SPA     (Static Site, free plan)
+#   karmamitra-api   Node/Express API   (Web Service, free plan)
 #
+# The Vite web app is deployed separately to Vercel; see DEPLOY.md.
 # MongoDB Atlas (M0) is provisioned separately — see DEPLOY.md.
 # Deploy: Render Dashboard → New → Blueprint → pick this repo.
 # Exported from Render on 2026-10-11T15:21:07Z
@@ -21,11 +21,9 @@ services:
   - key: MONGO_URI
     sync: false
   - key: NODE_ENV
-    sync: false
+    value: production
   region: oregon
   startCommand: npm start
   healthCheckPath: /api/health
   autoDeployTrigger: commit
   rootDir: server
-
-
